@@ -1,6 +1,6 @@
 'use client';
 //pagination logic
-
+import { getDatabase } from './lib/db.factory';
 import { Car } from '@/lib/types';
 import { useEffect, useState } from 'react';
 import InsertCar from './components/InsertCar';
@@ -11,6 +11,8 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editingCar, setEditingCar] = useState<Car | null>(null);
+  const db = getDatabase();
+  console.log('دیتابیس فعلی:', db);
 
   // 👇 استیت‌های جدید برای صفحه‌بندی 👇
   const [currentPage, setCurrentPage] = useState(1);

@@ -1,0 +1,10 @@
+datasource db {
+  provider = "mysql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/.prisma/client-mysql"
+}
+
+// مدل‌های خودت را اینجا بنویس یا از فایل قدیمی کپی کن

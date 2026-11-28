@@ -1,0 +1,11 @@
+datasource db {
+  provider = "mongodb"
+
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/.prisma/client-mongodb"
+}
+
+// مدل‌های خودت را اینجا کپی کن
