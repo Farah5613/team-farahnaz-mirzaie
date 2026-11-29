@@ -1,4 +1,3 @@
-// lib/redis.ts
 import Redis from 'ioredis';
 
 const globalForRedis = global as unknown as { redis: Redis };

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 // 👇 مسیر couchdb دقیقاً به پوشه app/lib اشاره می‌کند
 import { cars_db, couchReady } from '../../lib/couchdb';
-import { Car, CouchDocument } from '@/lib/types'; // types و redis در روت هستند
-import { redis } from '@/lib/redis';
+import { Car, CouchDocument } from '../../../lib/types';
+import { redis } from '../../../lib/redis';
 
 // ==========================================
 // ۱. دریافت لیست (Get)
@@ -30,10 +30,8 @@ export async function GET(request: Request) {
     // دریافت داده از CouchDB
     const result = await cars_db.list({ include_docs: true });
 
-    // 👇 حل مشکل خطای any به شکل کاملاً استاندارد TypeScript
     const allCars = result.rows
       .map((row) => {
-        // به TypeScript میگیم که این آبجکت ممکنه یه فیلد doc داشته باشه
         const typedRow = row as { doc?: CouchDocument };
         return typedRow.doc;
       })
@@ -60,6 +58,74 @@ export async function GET(request: Request) {
   }
 }
 
-// ... بقیه متدهای POST, PUT, DELETE دقیقاً همون‌طور که در پیام قبل بودند بمانند ...
-// (برای اینکه پیام خیلی طولانی نشه، فقط GET رو کامل نوشتم. متدهای دیگه رو از پیام قبلی کپی کن)
-// فقط یادت باشه در متدهای POST/PUT/DELETE هم از `import { redis } from '@/lib/redis'` استفاده کنی.
+// ==========================================
+// ۲. ثبت ماشین جدید (Post)
+// ==========================================
+export async function POST(request: Request) {
+  try {
+    await couchReady;
+    const body = (await request.json()) as Car;
+
+    const response = await cars_db.insert(body);
+
+    const keys = await redis.keys('cars:page:*');
+    if (keys.length > 0) await redis.del(...keys);
+
+    return NextResponse.json({ success: true, response });
+  } catch (error) {
+    console.error('POST /api/cars error:', error);
+    return NextResponse.json({ error: 'Failed to create car' }, { status: 500 });
+  }
+}
+
+// ==========================================
+// ۳. ویرایش ماشین (Update)
+// ==========================================
+export async function PUT(request: Request) {
+  try {
+    await couchReady;
+    const body = (await request.json()) as Car;
+
+    if (!body._id || !body._rev) {
+      return NextResponse.json({ error: '_id and _rev are required' }, { status: 400 });
+    }
+
+    // ۲. ذخیره در Redis (۵ دقیقه)
+    await redis.set(cacheKey, JSON.stringify(responseData), 'EX', 300);
+    console.log(`💾 Data saved to Redis Cache for page ${page}`);
+
+    const keys = await redis.keys('cars:page:*');
+    if (keys.length > 0) await redis.del(...keys);
+
+    return NextResponse.json({ success: true, response });
+  } catch (error) {
+    console.error('PUT /api/cars error:', error);
+    return NextResponse.json({ error: 'Failed to update car' }, { status: 500 });
+  }
+}
+
+// ==========================================
+// ۴. حذف ماشین (Delete)
+// ==========================================
+export async function DELETE(request: Request) {
+  try {
+    await couchReady;
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    const rev = searchParams.get('rev');
+
+    if (!id || !rev) {
+      return NextResponse.json({ error: 'ID and Rev are required' }, { status: 400 });
+    }
+
+    const response = await cars_db.destroy(id, rev);
+
+    const keys = await redis.keys('cars:page:*');
+    if (keys.length > 0) await redis.del(...keys);
+
+    return NextResponse.json({ success: true, response });
+  } catch (error) {
+    console.error('DELETE /api/cars error:', error);
+    return NextResponse.json({ error: 'Failed to delete car' }, { status: 500 });
+  }
+}

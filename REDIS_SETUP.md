@@ -1,25 +1,29 @@
-Redis Caching Implementation
+# Redis Caching Implementation
 
-Overview
+## Overview
 
 This document explains the Redis caching layer added to the Cars API to reduce the load on the primary database (CouchDB) and improve response times.
 
-Why Redis?
+## Why Redis?
 
 Fetching data from CouchDB takes ~400ms. By caching the response in Redis, subsequent requests for the same data take only ~15ms (a ~28x speed improvement). This prevents database bottlenecks as the app scales.
 
-Setup & Prerequisites
+## Setup & Prerequisites
 
-1. Start Services (Docker):
-   Redis has been added to docker-compose.yml. Ensure Docker is running and start the services:
+1. **Start Services (Docker):**
+   Redis has been added to `docker-compose.yml`. Ensure Docker is running and start the services:
    ```bash
    docker compose up -d
    ```
+
+````
+
 2. Install Dependencies:
    The ioredis package is required:
    ```bash
    npm install
-   ```
+````
+
 3. Environment Variables:
    Add the Redis URL to your .env file:
    ```env
