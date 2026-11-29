@@ -1,4 +1,5 @@
 export type Car = {
+  id: string;
   _id?: string;
   _rev?: string;
   title: string;
