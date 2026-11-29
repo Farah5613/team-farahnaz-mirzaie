@@ -1,7 +1,10 @@
-export interface Car {
+export type Car = {
+  id: string;
   _id?: string;
-  id?: string;
+  _rev?: string;
   title: string;
-  image: string;
   description: string;
-}
+  image: string;
+};
+
+export type CouchDocument = Car | null;
