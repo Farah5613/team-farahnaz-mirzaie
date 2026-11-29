@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+// 👇 مسیر couchdb دقیقاً به پوشه app/lib اشاره می‌کند
 import { cars_db, couchReady } from '../../lib/couchdb';
 import { Car, CouchDocument } from '../../../lib/types';
 import { redis } from '../../../lib/redis';
@@ -89,7 +90,9 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: '_id and _rev are required' }, { status: 400 });
     }
 
-    const response = await cars_db.insert(body);
+    // ۲. ذخیره در Redis (۵ دقیقه)
+    await redis.set(cacheKey, JSON.stringify(responseData), 'EX', 300);
+    console.log(`💾 Data saved to Redis Cache for page ${page}`);
 
     const keys = await redis.keys('cars:page:*');
     if (keys.length > 0) await redis.del(...keys);
