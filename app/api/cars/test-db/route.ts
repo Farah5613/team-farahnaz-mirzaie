@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getDatabase } from '../../../lib/db.factory'; // مسیر نسبی
+import { getDatabase } from '../../../../lib/db.factory'; // مسیر نسبی
 
 export async function GET() {
   try {
