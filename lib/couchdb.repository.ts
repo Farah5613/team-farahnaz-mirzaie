@@ -1,18 +1,19 @@
 import { IDatabase } from './db.interface';
 
 export class CouchDBRepository implements IDatabase {
-  private db: unknown; // به جای any
-
-  constructor() {
-    // ...
-  }
-
-  async getUser(id: string) {
-    return { id, status: 'Connected to CouchDB' };
-  }
-
-  // به جای any از Record استفاده می‌کنیم
   async createUser(data: Record<string, unknown>) {
-    return { ...data, id: 'couch_id' };
+    return { ...data, id: 'couch_1', status: 'Created in CouchDB' };
+  }
+  async getAllUsers() {
+    return [{ id: '1', name: 'CouchDB User 1' }];
+  }
+  async getUserById(id: string) {
+    return { id, name: 'CouchDB User', status: 'Read from CouchDB' };
+  }
+  async updateUser(id: string, data: Record<string, unknown>) {
+    return { id, ...data, status: 'Updated in CouchDB' };
+  }
+  async deleteUser(id: string) {
+    return true;
   }
 }

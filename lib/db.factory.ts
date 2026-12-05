@@ -7,6 +7,7 @@ import { MongoDBRepository } from './mongodb.repository'; // اضافه شد
 export function getDatabase(): IDatabase {
   // خواندن از .env (طبق خواسته استاد)
   const dbType = process.env.DATABASE_PROVIDER || 'couchdb';
+  console.log('ACTIVE DB PROVIDER:', dbType);
 
   switch (dbType) {
     case 'couchdb':

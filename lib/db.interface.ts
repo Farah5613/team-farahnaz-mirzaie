@@ -1,4 +1,7 @@
 export interface IDatabase {
-  getUser(id: string): Promise<unknown>;
-  createUser(data: unknown): Promise<unknown>;
+  createUser(data: Record<string, unknown>): Promise<unknown>;
+  getAllUsers(): Promise<unknown[]>;
+  getUserById(id: string): Promise<unknown>;
+  updateUser(id: string, data: Record<string, unknown>): Promise<unknown>;
+  deleteUser(id: string): Promise<boolean>;
 }

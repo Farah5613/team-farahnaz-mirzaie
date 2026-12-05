@@ -1,16 +1,11 @@
 import { NextResponse } from 'next/server';
-// 👇 مسیر couchdb دقیقاً به پوشه app/lib اشاره می‌کند
-import { cars_db, couchReady } from '../../lib/couchdb';
-import { Car, CouchDocument } from '../../../lib/types';
+import { getDatabase } from '../../../lib/db.factory';
+import { Car } from '../../../lib/types';
 import { redis } from '../../../lib/redis';
 
-// ==========================================
-// ۱. دریافت لیست (Get)
-// ==========================================
+// 1. دریافت لیست (GET)
 export async function GET(request: Request) {
   try {
-    await couchReady;
-
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '10', 10);
@@ -18,25 +13,18 @@ export async function GET(request: Request) {
 
     const cacheKey = `cars:page:${page}:limit:${limit}`;
 
-    // ۱. چک کردن کش
-    const cachedData = await redis.get(cacheKey);
-    if (cachedData) {
-      console.log(`✅ [CACHE HIT] Data fetched from Redis for page ${page}`);
-      return NextResponse.json(JSON.parse(cachedData));
-    }
+    try {
+      const cachedData = await redis.get(cacheKey);
+      if (cachedData) {
+        console.log(`✅ [CACHE HIT] Data fetched from Redis for page ${page}`);
+        return NextResponse.json(JSON.parse(cachedData));
+      }
+    } catch {}
 
-    console.log(`❌ [CACHE MISS] Reading from CouchDB for page ${page}...`);
+    const db = getDatabase();
+    console.log(`❌ [CACHE MISS] Reading from ${process.env.DATABASE_PROVIDER || 'couchdb'} for page ${page}...`);
 
-    // دریافت داده از CouchDB
-    const result = await cars_db.list({ include_docs: true });
-
-    const allCars = result.rows
-      .map((row) => {
-        const typedRow = row as { doc?: CouchDocument };
-        return typedRow.doc;
-      })
-      .filter((doc): doc is Car => doc != null && doc !== undefined);
-
+    const allCars = (await db.getAllUsers()) as Car[];
     const totalCars = allCars.length;
     const paginatedCars = allCars.slice(skip, skip + limit);
 
@@ -47,9 +35,10 @@ export async function GET(request: Request) {
       totalCars,
     };
 
-    // ۲. ذخیره در Redis (۵ دقیقه)
-    await redis.set(cacheKey, JSON.stringify(responseData), 'EX', 300);
-    console.log(`💾 Data saved to Redis Cache for page ${page}`);
+    try {
+      await redis.set(cacheKey, JSON.stringify(responseData), 'EX', 300);
+      console.log(`💾 Data saved to Redis Cache for page ${page}`);
+    } catch {}
 
     return NextResponse.json(responseData);
   } catch (error) {
@@ -58,18 +47,17 @@ export async function GET(request: Request) {
   }
 }
 
-// ==========================================
-// ۲. ثبت ماشین جدید (Post)
-// ==========================================
+// 2. ثبت ماشین جدید (POST)
 export async function POST(request: Request) {
   try {
-    await couchReady;
-    const body = (await request.json()) as Car;
+    const body = (await request.json()) as Record<string, unknown>;
+    const db = getDatabase();
+    const response = await db.createUser(body);
 
-    const response = await cars_db.insert(body);
-
-    const keys = await redis.keys('cars:page:*');
-    if (keys.length > 0) await redis.del(...keys);
+    try {
+      const keys = await redis.keys('cars:page:*');
+      if (keys.length > 0) await redis.del(...keys);
+    } catch {}
 
     return NextResponse.json({ success: true, response });
   } catch (error) {
@@ -78,24 +66,23 @@ export async function POST(request: Request) {
   }
 }
 
-// ==========================================
-// ۳. ویرایش ماشین (Update)
-// ==========================================
+// 3. ویرایش ماشین (PUT)
 export async function PUT(request: Request) {
   try {
-    await couchReady;
-    const body = (await request.json()) as Car;
+    const body = (await request.json()) as Record<string, unknown>;
+    const id = (body._id || body.id) as string;
 
-    if (!body._id || !body._rev) {
-      return NextResponse.json({ error: '_id and _rev are required' }, { status: 400 });
+    if (!id) {
+      return NextResponse.json({ error: 'id is required' }, { status: 400 });
     }
 
-    // ۲. ذخیره در Redis (۵ دقیقه)
-    await redis.set(cacheKey, JSON.stringify(responseData), 'EX', 300);
-    console.log(`💾 Data saved to Redis Cache for page ${page}`);
+    const db = getDatabase();
+    const response = await db.updateUser(id, body);
 
-    const keys = await redis.keys('cars:page:*');
-    if (keys.length > 0) await redis.del(...keys);
+    try {
+      const keys = await redis.keys('cars:page:*');
+      if (keys.length > 0) await redis.del(...keys);
+    } catch {}
 
     return NextResponse.json({ success: true, response });
   } catch (error) {
@@ -104,24 +91,23 @@ export async function PUT(request: Request) {
   }
 }
 
-// ==========================================
-// ۴. حذف ماشین (Delete)
-// ==========================================
+// 4. حذف ماشین (DELETE)
 export async function DELETE(request: Request) {
   try {
-    await couchReady;
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-    const rev = searchParams.get('rev');
 
-    if (!id || !rev) {
-      return NextResponse.json({ error: 'ID and Rev are required' }, { status: 400 });
+    if (!id) {
+      return NextResponse.json({ error: 'ID is required' }, { status: 400 });
     }
 
-    const response = await cars_db.destroy(id, rev);
+    const db = getDatabase();
+    const response = await db.deleteUser(id);
 
-    const keys = await redis.keys('cars:page:*');
-    if (keys.length > 0) await redis.del(...keys);
+    try {
+      const keys = await redis.keys('cars:page:*');
+      if (keys.length > 0) await redis.del(...keys);
+    } catch {}
 
     return NextResponse.json({ success: true, response });
   } catch (error) {

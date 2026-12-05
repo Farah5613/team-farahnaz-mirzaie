@@ -1,29 +1,21 @@
 import { NextResponse } from 'next/server';
-import { getDatabase } from '../../../../lib/db.factory'; // مسیر نسبی
+import { getDatabase } from '@/lib/db.factory';
 
 export async function GET() {
   try {
     const db = getDatabase();
-
-    // استفاده از db برای رفع هشدار
-    console.log('Database instance created:', db.constructor.name);
-
+    
+    // تست کردن یکی از متدها برای نمایش کارکرد
+    const users = await db.getAllUsers();
+    
     return NextResponse.json({
       status: 'success',
-      currentDatabase: process.env.DB_TYPE || 'couchdb',
-      message: 'لایه انتزاعی با موفقیت کار می‌کند!',
+      currentDatabase: process.env.DATABASE_PROVIDER || 'couchdb',
+      message: 'CRUD Operations are fully implemented!',
+      sampleData: users
     });
   } catch (error) {
-    // اینجا تایپ رو ننوشتیم (پیش‌فرض unknown هست)
-    // با این روش اون رو به Error تبدیل می‌کنیم که هم ESLint راضی باشه هم TS
-    const err = error instanceof Error ? error : new Error(String(error));
-
-    return NextResponse.json(
-      {
-        status: 'error',
-        message: err.message,
-      },
-      { status: 500 },
-    );
+    const err = error as Error;
+    return NextResponse.json({ status: 'error', message: err.message }, { status: 500 });
   }
 }

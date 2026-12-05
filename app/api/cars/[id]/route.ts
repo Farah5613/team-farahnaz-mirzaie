@@ -1,64 +1,127 @@
 import { NextResponse } from 'next/server';
-import nano from 'nano';
+import { getDatabase } from '@/lib/db.factory';
+import { Car } from '@/lib/types';
+import { redis } from '@/lib/redis';
 
-const couchUrl = process.env.COUCHDB_URL || 'http://admin:secret123@127.0.0.1:5984';
-// رفع خطای ۵: حذف as any
-const couch = nano(couchUrl);
-const db = couch.use('cars_db');
+// 🔴 این خط برای غیرفعال کردن کش Next.js اضافه شده است
+export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+// 1. دریافت لیست (GET)
+export async function GET(request: Request) {
   try {
-    const resolvedParams = await params;
-    const doc = await db.get(resolvedParams.id);
-    return NextResponse.json(doc);
-  } catch (error: unknown) {
-    // رفع خطای ۱۳: تغییر any به unknown
-    const message = error instanceof Error ? error.message : 'Not Found';
-    return NextResponse.json({ error: message }, { status: 404 });
-  }
-}
+    const { searchParams } = new URL(request.url);
+    const page = parseInt(searchParams.get('page') || '1', 10);
+    const limit = parseInt(searchParams.get('limit') || '10', 10);
+    const skip = (page - 1) * limit;
 
-export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const resolvedParams = await params;
-    const carId = resolvedParams.id;
-
-    // رفع خطای ۱۹: تایپ دادن به بدنه درخواست
-    const body = (await request.json()) as Record<string, unknown>;
+    const cacheKey = `cars:page:${page}:limit:${limit}`;
 
     try {
-      const existingDoc = await db.get(carId);
-      const updatedDoc = {
-        ...existingDoc,
-        ...body,
-        _id: existingDoc._id,
-        _rev: existingDoc._rev,
-      };
+      const cachedData = await redis.get(cacheKey);
+      if (cachedData) {
+        console.log(`✅ [CACHE HIT] Data fetched from Redis for page ${page}`);
+        return NextResponse.json(JSON.parse(cachedData));
+      }
+    } catch {}
 
-      const response = await db.insert(updatedDoc);
-      return NextResponse.json(response);
-    } catch {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
-    }
-  } catch (error: unknown) {
-    // رفع خطای ۲۴
-    const message = error instanceof Error ? error.message : 'Failed to update';
-    return NextResponse.json({ error: message }, { status: 500 });
+    const db = getDatabase();
+    console.log(`❌ [CACHE MISS] Reading from ${process.env.DATABASE_PROVIDER || 'couchdb'} for page ${page}...`);
+
+    const allCars = (await db.getAllUsers()) as Car[];
+    const totalCars = allCars.length;
+    const paginatedCars = allCars.slice(skip, skip + limit);
+
+    const responseData = {
+      cars: paginatedCars,
+      totalPages: Math.ceil(totalCars / limit),
+      currentPage: page,
+      totalCars,
+    };
+
+    try {
+      await redis.set(cacheKey, JSON.stringify(responseData), 'EX', 300);
+      console.log(`💾 Data saved to Redis Cache for page ${page}`);
+    } catch {}
+
+    return NextResponse.json(responseData);
+  } catch (error) {
+    console.error('GET /api/cars error:', error);
+    return NextResponse.json({ error: 'Failed to load cars data' }, { status: 500 });
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+// 2. ثبت ماشین جدید (POST)
+export async function POST(request: Request) {
   try {
-    const resolvedParams = await params;
-    const carId = resolvedParams.id;
+    const body = (await request.json()) as Record<string, unknown>;
+    const db = getDatabase();
+    
+    // 🔴 لاگ برای دیدن دیتای ورودی
+    console.log("📥 DATA TO DB:", body); 
 
-    const doc = await db.get(carId);
-    const response = await db.destroy(doc._id, doc._rev as string);
+    const response = await db.createUser(body);
+    
+    // 🔴 لاگ برای دیدن پاسخ دیتابیس
+    console.log("📤 DB RESPONSE:", response);
 
-    return NextResponse.json(response);
-  } catch (error: unknown) {
-    // رفع خطاهای ۳۲، ۴۷ و ۵۰
-    const message = error instanceof Error ? error.message : 'Failed to delete';
-    return NextResponse.json({ error: message }, { status: 500 });
+    try {
+      const keys = await redis.keys('cars:page:*');
+      if (keys.length > 0) await redis.del(...keys);
+    } catch {}
+
+    return NextResponse.json({ success: true, response });
+  } catch (error) {
+    console.error('POST /api/cars error:', error);
+    return NextResponse.json({ error: 'Failed to create car' }, { status: 500 });
+  }
+}
+
+// 3. ویرایش ماشین (PUT)
+export async function PUT(request: Request) {
+  try {
+    const body = (await request.json()) as Record<string, unknown>;
+    const id = (body._id || body.id) as string;
+
+    if (!id) {
+      return NextResponse.json({ error: 'id is required' }, { status: 400 });
+    }
+
+    const db = getDatabase();
+    const response = await db.updateUser(id, body);
+
+    try {
+      const keys = await redis.keys('cars:page:*');
+      if (keys.length > 0) await redis.del(...keys);
+    } catch {}
+
+    return NextResponse.json({ success: true, response });
+  } catch (error) {
+    console.error('PUT /api/cars error:', error);
+    return NextResponse.json({ error: 'Failed to update car' }, { status: 500 });
+  }
+}
+
+// 4. حذف ماشین (DELETE)
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+
+    if (!id) {
+      return NextResponse.json({ error: 'ID is required' }, { status: 400 });
+    }
+
+    const db = getDatabase();
+    const response = await db.deleteUser(id);
+
+    try {
+      const keys = await redis.keys('cars:page:*');
+      if (keys.length > 0) await redis.del(...keys);
+    } catch {}
+
+    return NextResponse.json({ success: true, response });
+  } catch (error) {
+    console.error('DELETE /api/cars error:', error);
+    return NextResponse.json({ error: 'Failed to delete car' }, { status: 500 });
   }
 }
