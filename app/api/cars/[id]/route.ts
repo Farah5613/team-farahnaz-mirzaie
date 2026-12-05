@@ -102,10 +102,14 @@ export async function PUT(request: Request) {
 }
 
 // 4. حذف ماشین (DELETE)
-export async function DELETE(request: Request) {
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id?: string }> }
+) {
   try {
     const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
+    const params = await context.params;
+    const id = params?.id || searchParams.get('id');
 
     if (!id) {
       return NextResponse.json({ error: 'ID is required' }, { status: 400 });
