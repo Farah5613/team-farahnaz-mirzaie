@@ -3,6 +3,21 @@ import { getDatabase } from '@/lib/db.factory';
 
 export const dynamic = 'force-dynamic';
 
+async function pingHealthchecks(suffix: '' | '/fail' = '') {
+  const pingUrl = process.env.HEALTHCHECKS_PING_URL;
+  if (!pingUrl) return;
+
+  try {
+    await fetch(`${pingUrl}${suffix}`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // خطای پینگ نباید سلامت endpoint را خراب کند
+  }
+}
+
 export async function GET() {
   const startedAt = Date.now();
   const provider = process.env.DATABASE_PROVIDER || 'couchdb';
@@ -10,6 +25,8 @@ export async function GET() {
   try {
     const db = getDatabase();
     await db.getAllUsers();
+
+    await pingHealthchecks('');
 
     return NextResponse.json(
       {
@@ -25,6 +42,8 @@ export async function GET() {
       { status: 200 }
     );
   } catch (error) {
+    await pingHealthchecks('/fail');
+
     return NextResponse.json(
       {
         status: 'error',
